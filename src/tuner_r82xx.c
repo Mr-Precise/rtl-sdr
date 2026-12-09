@@ -502,7 +502,8 @@ static int r82xx_set_pll(struct r82xx_priv *priv, uint32_t freq, uint32_t *freq_
 	uint8_t ni, si, nint, vco_fine_tune, val;
 	uint8_t data[5];
 
-	r82xx_write_batch_init(priv);
+	if (!priv->reg_batch)
+		r82xx_write_batch_init(priv);
 
 	/* Frequency in kHz */
 	freq_khz = (freq + 500) / 1000;
@@ -510,18 +511,18 @@ static int r82xx_set_pll(struct r82xx_priv *priv, uint32_t freq, uint32_t *freq_
 
 	rc = r82xx_write_reg_mask(priv, 0x10, refdiv2, 0x10);
 	if (rc < 0)
-		return rc;
+		goto err;
 
 	/* set pll autotune = 128kHz */
 	rc = r82xx_write_reg_mask(priv, 0x1a, 0x00, 0x0c);
 	if (rc < 0)
-		return rc;
+		goto err;
 
 	/* set VCO current = 100 */
 	priv->pll_off = 0;
 	rc = r82xx_write_reg_mask(priv, 0x12, 0x80, 0xe0);
 	if (rc < 0)
-		return rc;
+		goto err;
 
 	/* Calculate divider */
 
@@ -547,7 +548,7 @@ static int r82xx_set_pll(struct r82xx_priv *priv, uint32_t freq, uint32_t *freq_
 
 	rc = r82xx_write_reg_mask(priv, 0x10, div_num << 5, 0xe0);
 	if (rc < 0)
-		return rc;
+		goto err;
 
 	vco_freq = (uint64_t)freq * (uint64_t)mix_div;
 
@@ -570,7 +571,8 @@ static int r82xx_set_pll(struct r82xx_priv *priv, uint32_t freq, uint32_t *freq_
 	    (priv->cfg->rafael_chip == CHIP_R828D && nint > 127) ||
 	    (priv->cfg->rafael_chip != CHIP_R828D && nint > 76)) {
 		fprintf(stderr, "[R82XX] No valid PLL values for %u Hz!\n", freq);
-		return -1;
+		rc = -1;
+		goto err;
 	}
 
 	ni = (nint - 13) / 4;
@@ -583,7 +585,7 @@ static int r82xx_set_pll(struct r82xx_priv *priv, uint32_t freq, uint32_t *freq_
 
 	rc = r82xx_write_reg(priv, 0x14, ni + (si << 6));
 	if (rc < 0)
-		return rc;
+		goto err;
 
 	/* pw_sdm */
 	if (sdm == 0)
@@ -596,14 +598,14 @@ static int r82xx_set_pll(struct r82xx_priv *priv, uint32_t freq, uint32_t *freq_
 
 	rc = r82xx_write_reg_mask(priv, 0x12, val, 0x18);
 	if (rc < 0)
-		return rc;
+		goto err;
 
 	rc = r82xx_write_reg(priv, 0x16, sdm >> 8);
 	if (rc < 0)
-		return rc;
+		goto err;
 	rc = r82xx_write_reg(priv, 0x15, sdm & 0xff);
 	if (rc < 0)
-		return rc;
+		goto err;
 
 	if (priv->reg_batch) {
 		rc = r82xx_write_batch_sync(priv);
@@ -639,6 +641,8 @@ static int r82xx_set_pll(struct r82xx_priv *priv, uint32_t freq, uint32_t *freq_
 	/* set pll autotune = 8kHz */
 	rc = r82xx_write_reg_mask(priv, 0x1a, 0x08, 0x08);
 
+err:
+	priv->reg_batch = 0;
 	return rc;
 }
 
@@ -1187,7 +1191,7 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 		rc = r82xx_write_reg_mask(priv, 0x17, open_d, 0x08);
 
 		if (rc < 0)
-			return rc;
+			goto err;
 
 		/* select tuner band based on frequency and only switch if there is a band change
 		 *(to avoid excessive register writes when tuning rapidly)
@@ -1406,7 +1410,8 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 	}
 
 	/* IF filter / image rejection settings */
-	r82xx_write_batch_init(priv);
+	if (!priv->reg_batch)
+		r82xx_write_batch_init(priv);
 
 	if (lo_freq > upconvert_freq) {
 		/* high-side mixing, image negative */
@@ -1459,6 +1464,7 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 	}
 
 err:
+	priv->reg_batch = 0;
 	if (rc < 0)
 		fprintf(stderr, "%s: failed=%d\n", __FUNCTION__, rc);
 	return rc;
