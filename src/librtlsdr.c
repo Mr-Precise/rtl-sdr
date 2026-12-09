@@ -674,7 +674,7 @@ uint16_t rtlsdr_demod_read_reg(rtlsdr_dev_t *dev, uint8_t page, uint16_t addr, u
 	if (len == 1)
 		reg = data[0];
 	else
-		reg = (data[1] << 8) | data[0];
+		reg = (data[0] << 8) | data[1];
 
 	return reg;
 }
