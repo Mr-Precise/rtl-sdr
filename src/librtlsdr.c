@@ -734,93 +734,125 @@ int rtlsdr_demod_write_reg(rtlsdr_dev_t *dev, uint8_t page, uint16_t addr, uint1
 
 int rtlsdr_set_gpio_input(rtlsdr_dev_t *dev, uint8_t gpio)
 {
-	int r, retval = 0;
-	gpio = 1 << gpio;
+	int r, retval;
+	uint8_t mask;
+
+	if (!dev)
+		return -1;
+	if (gpio > 7)
+		return -EINVAL;
+
+	mask = (uint8_t)(1 << gpio);
 
 	/* state: bitmask over pins 0 .. 7: = 0 == write, 1 == read */
-	if ( !(dev->gpio_state_known & gpio) || !(dev->gpio_state & gpio) )
+	if ( !(dev->gpio_state_known & mask) || !(dev->gpio_state & mask) )
 	{
 		r = rtlsdr_read_reg(dev, SYSB, GPD, 1);
-		retval = rtlsdr_write_reg(dev, SYSB, GPD, r | gpio, 1);
+		retval = rtlsdr_write_reg(dev, SYSB, GPD, r | mask, 1);
 		if (retval < 0)
 			return retval;
 		r = rtlsdr_read_reg(dev, SYSB, GPOE, 1);
-		retval = rtlsdr_write_reg(dev, SYSB, GPOE, r & ~gpio, 1);
+		retval = rtlsdr_write_reg(dev, SYSB, GPOE, r & ~mask, 1);
 		if (retval < 0)
 			return retval;
 
-		dev->gpio_state_known |= gpio;
-		dev->gpio_state |= ( (uint32_t)gpio );
+		dev->gpio_state_known |= mask;
+		dev->gpio_state |= ( (uint32_t)mask );
 	}
 
-	return retval;
+	return 0;
 }
-
 
 int rtlsdr_get_gpio_bit(rtlsdr_dev_t *dev, uint8_t gpio, int *val)
 {
 	uint16_t r;
 
-	gpio = 1 << gpio;
+	if (!dev || !val)
+		return -1;
+	if (gpio > 7)
+		return -EINVAL;
+
 	r = rtlsdr_read_reg(dev, SYSB, GPI, 1);
-	*val = (r & gpio) ? 1 : 0;
+	*val = (r & (1 << gpio)) ? 1 : 0;
 	return 0; /* no way to determine error with rtlsdr_read_reg() for now! */
 }
 
 int rtlsdr_set_gpio_bit(rtlsdr_dev_t *dev, uint8_t gpio, int val)
 {
-	uint16_t r, retval;
+	uint16_t r;
+	int retval;
+	uint8_t mask;
 
-	gpio = 1 << gpio;
+	if (!dev)
+		return -1;
+	if (gpio > 7)
+		return -EINVAL;
+
+	mask = (uint8_t)(1 << gpio);
 	r = rtlsdr_read_reg(dev, SYSB, GPO, 1);
-	r = val ? (r | gpio) : (r & ~gpio);
+	r = val ? (r | mask) : (r & ~mask);
 	retval = rtlsdr_write_reg(dev, SYSB, GPO, r, 1);
-	return retval;
+	return (retval < 0) ? retval : 0;
 }
 
 int rtlsdr_set_gpio_output(rtlsdr_dev_t *dev, uint8_t gpio)
 {
-	int r, retval = 0;
-	gpio = 1 << gpio;
+	int r, retval;
+	uint8_t mask;
+
+	if (!dev)
+		return -1;
+	if (gpio > 7)
+		return -EINVAL;
+
+	mask = (uint8_t)(1 << gpio);
 
 	/* state: bitmask over pins 0 .. 7: = 0 == write, 1 == read */
-	if ( !(dev->gpio_state_known & gpio) || (dev->gpio_state & gpio) )
+	if ( !(dev->gpio_state_known & mask) || (dev->gpio_state & mask) )
 	{
 		r = rtlsdr_read_reg(dev, SYSB, GPD, 1);
-		retval = rtlsdr_write_reg(dev, SYSB, GPD, r & ~gpio, 1);
+		retval = rtlsdr_write_reg(dev, SYSB, GPD, r & ~mask, 1);
 		if (retval < 0)
 			return retval;
 		r = rtlsdr_read_reg(dev, SYSB, GPOE, 1);
-		retval = rtlsdr_write_reg(dev, SYSB, GPOE, r | gpio, 1);
+		retval = rtlsdr_write_reg(dev, SYSB, GPOE, r | mask, 1);
 		if (retval < 0)
 			return retval;
 
-		dev->gpio_state_known |= gpio;
-		dev->gpio_state &= ~( (uint32_t)gpio );
+		dev->gpio_state_known |= mask;
+		dev->gpio_state &= ~( (uint32_t)mask );
 	}
 
-	return retval;
+	return 0;
 }
 
-int rtlsdr_set_gpio_status(rtlsdr_dev_t *dev, int *status )
+int rtlsdr_set_gpio_status(rtlsdr_dev_t *dev, int *status)
 {
-	int r;
-	r = rtlsdr_read_reg(dev, SYSB, GPD, 1);
-	*status = r;
+	if (!dev || !status)
+		return -1;
+
+	*status = rtlsdr_read_reg(dev, SYSB, GPD, 1);
 	return 0; /* no way to determine error with rtlsdr_read_reg() for now! */
 }
 
-
 int rtlsdr_get_gpio_byte(rtlsdr_dev_t *dev, int *val)
 {
+	if (!dev || !val)
+		return -1;
+
 	*val = rtlsdr_read_reg(dev, SYSB, GPI, 1);
 	return 0; /* no way to determine error with rtlsdr_read_reg() for now! */
 }
 
 int rtlsdr_set_gpio_byte(rtlsdr_dev_t *dev, int val)
 {
-	int retval = rtlsdr_write_reg(dev, SYSB, GPO, val, 1);
-	return retval;
+	int retval;
+
+	if (!dev)
+		return -1;
+
+	retval = rtlsdr_write_reg(dev, SYSB, GPO, val, 1);
+	return (retval < 0) ? retval : 0;
 }
 
 void rtlsdr_set_i2c_repeater(rtlsdr_dev_t *dev, int on)
@@ -2718,13 +2750,18 @@ int rtlsdr_i2c_read_fn(void *dev, uint8_t addr, uint8_t *buf, int len)
 
 int rtlsdr_set_bias_tee_gpio(rtlsdr_dev_t *dev, int gpio, int on)
 {
+	int r;
+
 	if (!dev)
 		return -1;
+	if (gpio < 0 || gpio > 7)
+		return -EINVAL;
 
-	rtlsdr_set_gpio_output(dev, gpio);
-	rtlsdr_set_gpio_bit(dev, gpio, on);
+	r = rtlsdr_set_gpio_output(dev, (uint8_t)gpio);
+	if (r < 0)
+		return r;
 
-	return 0;
+	return rtlsdr_set_gpio_bit(dev, (uint8_t)gpio, on);
 }
 
 int rtlsdr_set_bias_tee(rtlsdr_dev_t *dev, int on)
