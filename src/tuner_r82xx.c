@@ -1192,7 +1192,7 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 		/* select tuner band based on frequency and only switch if there is a band change
 		 *(to avoid excessive register writes when tuning rapidly)
 		 */
-		band = (freq <= MHZ(28.8)) ? HF : ((freq > MHZ(28.8) && freq < MHZ(250)) ? VHF : UHF);
+		band = (freq < MHZ(28.8)) ? HF : ((freq < MHZ(250)) ? VHF : UHF);
 
 		/* bypass tracking filter for HF to reduce insertion loss,
 		 * the upconverter path doesn't benefit from it.
@@ -1244,7 +1244,7 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 		/* select tuner band based on frequency and only switch if there is a band change
 		 *(to avoid excessive register writes when tuning rapidly)
 		 */
-		band = (freq <= MHZ(28.8)) ? HF : UHF;
+		band = (freq < MHZ(28.8)) ? HF : UHF;
 
 		/* bypass tracking filter for HF to reduce insertion loss,
 		 * the upconverter path doesn't benefit from it.
