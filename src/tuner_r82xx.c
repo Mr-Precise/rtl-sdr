@@ -282,9 +282,6 @@ static int r82xx_write(struct r82xx_priv *priv, uint8_t reg, const uint8_t *val,
 {
 	int rc, size, pos = 0;
 
-	/* Store the shadow registers */
-	shadow_store(priv, reg, val, len);
-
 	do {
 		if (len > priv->cfg->max_i2c_msg_len - 1)
 			size = priv->cfg->max_i2c_msg_len - 1;
@@ -305,6 +302,9 @@ static int r82xx_write(struct r82xx_priv *priv, uint8_t reg, const uint8_t *val,
 				return rc;
 			return -1;
 		}
+
+		/* Store the shadow registers after I2C write succeeds */
+		shadow_store(priv, reg, &val[pos], size);
 
 		reg += size;
 		len -= size;
@@ -1163,8 +1163,10 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 	uint8_t hpf_code;
 	uint8_t tf_code;
 	uint8_t vga_code;
+	uint8_t saved_regs[NUM_REGS];
 
 	priv->freq = freq;
+	memcpy(saved_regs, priv->regs, sizeof(priv->regs));
 	
 	is_rtlsdr_blog_v4 = rtlsdr_check_dongle_model(priv->rtl_dev, "RTLSDRBlog", "Blog V4");
 	is_rtlsdr_blog_v4l = rtlsdr_check_dongle_model(priv->rtl_dev, "RTLSDRBlog", "Blog V4L");
@@ -1471,8 +1473,10 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 
 err:
 	priv->reg_batch = 0;
-	if (rc < 0)
+	if (rc < 0) {
+		memcpy(priv->regs, saved_regs, sizeof(priv->regs));
 		fprintf(stderr, "%s: failed=%d\n", __FUNCTION__, rc);
+	}
 	return rc;
 }
 
