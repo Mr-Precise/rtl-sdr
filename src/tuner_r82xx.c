@@ -1323,7 +1323,9 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 		 * not on every retune.
 		 */
 		if (!priv->pll_off) {
-			rc |= r82xx_set_pll(priv, 50e6, NULL);              /* Might influence the noise floor? */
+			pll_error = r82xx_set_pll(priv, 50e6, NULL);        /* Might influence the noise floor? */
+			if (pll_error < 0 && pll_error != -42)
+				rc |= pll_error;
 			rc |= r82xx_write_reg_mask(priv, 0x10, 0xd0, 0xe0); /* impossible mix_div setting */
 			rc |= r82xx_write_reg_mask(priv, 0x12, 0xe0, 0xe0); /* VCO current = 0 */
 			priv->pll_off = 1;
