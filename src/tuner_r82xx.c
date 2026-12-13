@@ -1182,6 +1182,8 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 	/* RF input settings */
 
 	rc = r82xx_set_mux(priv, freq);
+	if (rc < 0)
+		goto err;
 
 	if (is_rtlsdr_blog_v4) {
 		/* determine if notch filters should be on or off notches are turned OFF
@@ -1213,8 +1215,6 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 
 		/* switch between tuner inputs on the RTL-SDR Blog V4 */
 		if (band != priv->input) {
-			priv->input = band;
-
 			/* activate cable 2 (HF input) */
 			cable_2_in = (band == HF) ? 0x08 : 0x00;
 			rc = r82xx_write_reg_mask(priv, 0x06, cable_2_in, 0x08);
@@ -1241,6 +1241,8 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 
 			if (rc < 0)
 				goto err;
+
+			priv->input = band;
 		}
 	}
 	else if (is_rtlsdr_blog_v4l)
@@ -1265,8 +1267,6 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 
 		/* switch between tuner inputs on the RTL-SDR Blog V4L */
 		if (band != priv->input) {
-			priv->input = band;
-
 			cable_1_in = (band == HF) ? 0x40 : 0x00;
 
 			/* Control upconverter GPIO switch on newer batches */
@@ -1287,6 +1287,8 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 
 			if (rc < 0)
 				goto err;
+
+			priv->input = band;
 		}
 	}
 
@@ -1300,8 +1302,10 @@ int r82xx_set_freq(struct r82xx_priv *priv, uint32_t freq, uint32_t *lo_freq_out
 
 		if ((priv->cfg->rafael_chip == CHIP_R828D) &&
 			(air_cable1_in != priv->input)) {
-			priv->input = air_cable1_in;
 			rc = r82xx_write_reg_mask(priv, 0x05, air_cable1_in, 0x60);
+			if (rc < 0)
+				goto err;
+			priv->input = air_cable1_in;
 		}
 	}
 
