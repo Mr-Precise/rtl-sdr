@@ -1061,7 +1061,7 @@ static int rtlsdr_set_if_freq(rtlsdr_dev_t *dev, uint32_t freq, uint32_t *freq_o
 {
 	uint32_t rtl_xtal;
 	int32_t if_freq;
-	uint8_t if_data[3];
+	uint8_t tmp;
 	int r;
 
 	if (!dev)
@@ -1078,11 +1078,12 @@ static int rtlsdr_set_if_freq(rtlsdr_dev_t *dev, uint32_t freq, uint32_t *freq_o
 		return -2;
 	}
 
-	if_data[0] = (if_freq >> 16) & 0x3f;
-	if_data[1] = (if_freq >> 8) & 0xff;
-	if_data[2] = if_freq & 0xff;
-
-	r = rtlsdr_demod_write_array(dev, 1, 0x19, if_data, 3);
+	tmp = (if_freq >> 16) & 0x3f;
+	r = rtlsdr_demod_write_reg(dev, 1, 0x19, tmp, 1);
+	tmp = (if_freq >> 8) & 0xff;
+	r |= rtlsdr_demod_write_reg(dev, 1, 0x1a, tmp, 1);
+	tmp = if_freq & 0xff;
+	r |= rtlsdr_demod_write_reg(dev, 1, 0x1b, tmp, 1);
 
 	if (freq_out) *freq_out = ((int64_t)if_freq * rtl_xtal * -1 + TWO_POW(21)) / TWO_POW(22);
 
