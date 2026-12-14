@@ -143,6 +143,7 @@ struct rtlsdr_dev {
 #ifdef _WIN32
 	int use_wine_usbfs;
 	int wine_fd;
+	char serial[256];
 	CRITICAL_SECTION ctrl_lock;
 #else
 	pthread_mutex_t ctrl_lock;
@@ -1196,7 +1197,8 @@ int rtlsdr_get_usb_strings(rtlsdr_dev_t *dev, char *manufact, char *product,
 			product[buf_max - 1] = '\0';
 		}
 		if (serial) {
-			serial[0] = '\0';
+			strncpy(serial, dev->serial, buf_max - 1);
+			serial[buf_max - 1] = '\0';
 		}
 		return 0;
 	}
@@ -2315,7 +2317,7 @@ init_hw:
 	/* Get device manufacturer and product id */
 #ifdef _WIN32
 	if (dev->use_wine_usbfs) {
-		wine_usbfs_get_device_usb_strings(index, dev->manufact, dev->product, NULL);
+		wine_usbfs_get_device_usb_strings(index, dev->manufact, dev->product, dev->serial);
 	} else
 #endif
 	r = rtlsdr_get_usb_strings(dev, dev->manufact, dev->product, NULL);
