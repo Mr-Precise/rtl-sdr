@@ -53,7 +53,10 @@
 #include "rtlsdr_version.h"
 
 #ifdef _WIN32
+#include <windows.h>
 #include "rtl_wine_usbfs.h"
+#else
+#include <pthread.h>
 #endif
 
 typedef struct rtlsdr_tuner_iface {
@@ -140,8 +143,79 @@ struct rtlsdr_dev {
 #ifdef _WIN32
 	int use_wine_usbfs;
 	int wine_fd;
+	CRITICAL_SECTION ctrl_lock;
+#else
+	pthread_mutex_t ctrl_lock;
+	pthread_cond_t ctrl_lock_cond;
+	pthread_t ctrl_lock_owner;
+	int ctrl_lock_depth;
 #endif
+	int ctrl_lock_init;
 };
+
+static void rtlsdr_ctrl_lock_init(rtlsdr_dev_t *dev)
+{
+	if (!dev || dev->ctrl_lock_init)
+		return;
+#ifdef _WIN32
+	InitializeCriticalSection(&dev->ctrl_lock);
+	dev->ctrl_lock_init = 1;
+#else
+	if (pthread_mutex_init(&dev->ctrl_lock, NULL) == 0) {
+		if (pthread_cond_init(&dev->ctrl_lock_cond, NULL) == 0)
+			dev->ctrl_lock_init = 1;
+		else
+			pthread_mutex_destroy(&dev->ctrl_lock);
+	}
+#endif
+}
+
+static void rtlsdr_ctrl_lock_destroy(rtlsdr_dev_t *dev)
+{
+	if (!dev || !dev->ctrl_lock_init)
+		return;
+#ifdef _WIN32
+	DeleteCriticalSection(&dev->ctrl_lock);
+#else
+	pthread_cond_destroy(&dev->ctrl_lock_cond);
+	pthread_mutex_destroy(&dev->ctrl_lock);
+#endif
+	dev->ctrl_lock_init = 0;
+}
+
+static void rtlsdr_ctrl_lock(rtlsdr_dev_t *dev)
+{
+#ifndef _WIN32
+	pthread_t self;
+#endif
+	if (!dev || !dev->ctrl_lock_init)
+		return;
+#ifdef _WIN32
+	EnterCriticalSection(&dev->ctrl_lock);
+#else
+	self = pthread_self();
+	pthread_mutex_lock(&dev->ctrl_lock);
+	while (dev->ctrl_lock_depth > 0 && !pthread_equal(dev->ctrl_lock_owner, self))
+		pthread_cond_wait(&dev->ctrl_lock_cond, &dev->ctrl_lock);
+	dev->ctrl_lock_owner = self;
+	dev->ctrl_lock_depth++;
+	pthread_mutex_unlock(&dev->ctrl_lock);
+#endif
+}
+
+static void rtlsdr_ctrl_unlock(rtlsdr_dev_t *dev)
+{
+	if (!dev || !dev->ctrl_lock_init)
+		return;
+#ifdef _WIN32
+	LeaveCriticalSection(&dev->ctrl_lock);
+#else
+	pthread_mutex_lock(&dev->ctrl_lock);
+	if (--dev->ctrl_lock_depth == 0)
+		pthread_cond_signal(&dev->ctrl_lock_cond);
+	pthread_mutex_unlock(&dev->ctrl_lock);
+#endif
+}
 
 static int rtlsdr_set_if_freq(rtlsdr_dev_t *dev, uint32_t freq, uint32_t *freq_out);
 
@@ -1034,7 +1108,7 @@ int rtlsdr_set_sample_freq_correction(rtlsdr_dev_t *dev, int ppm)
 	return r;
 }
 
-int rtlsdr_set_xtal_freq(rtlsdr_dev_t *dev, uint32_t rtl_freq, uint32_t tuner_freq)
+static int _rtlsdr_set_xtal_freq(rtlsdr_dev_t *dev, uint32_t rtl_freq, uint32_t tuner_freq)
 {
 	int r = 0;
 
@@ -1071,6 +1145,15 @@ int rtlsdr_set_xtal_freq(rtlsdr_dev_t *dev, uint32_t rtl_freq, uint32_t tuner_fr
 			r = rtlsdr_set_center_freq(dev, dev->freq);
 	}
 
+	return r;
+}
+
+int rtlsdr_set_xtal_freq(rtlsdr_dev_t *dev, uint32_t rtl_freq, uint32_t tuner_freq)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_xtal_freq(dev, rtl_freq, tuner_freq);
+	rtlsdr_ctrl_unlock(dev);
 	return r;
 }
 
@@ -1234,7 +1317,7 @@ static int set_spectrum_inversion(rtlsdr_dev_t *dev, int inverted)
 	return r;
 }
 
-int rtlsdr_set_center_freq(rtlsdr_dev_t *dev, uint32_t freq)
+static int _rtlsdr_set_center_freq(rtlsdr_dev_t *dev, uint32_t freq)
 {
 	int r = -1;
 	uint32_t tuner_lo = 0;
@@ -1280,6 +1363,15 @@ int rtlsdr_set_center_freq(rtlsdr_dev_t *dev, uint32_t freq)
 	return r;
 }
 
+int rtlsdr_set_center_freq(rtlsdr_dev_t *dev, uint32_t freq)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_center_freq(dev, freq);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
+}
+
 uint32_t rtlsdr_get_center_freq(rtlsdr_dev_t *dev)
 {
 	if (!dev)
@@ -1288,7 +1380,7 @@ uint32_t rtlsdr_get_center_freq(rtlsdr_dev_t *dev)
 	return dev->effective_freq;
 }
 
-int rtlsdr_set_freq_correction(rtlsdr_dev_t *dev, int ppm)
+static int _rtlsdr_set_freq_correction(rtlsdr_dev_t *dev, int ppm)
 {
 	int r = 0;
 
@@ -1312,6 +1404,15 @@ int rtlsdr_set_freq_correction(rtlsdr_dev_t *dev, int ppm)
 	if (dev->freq) /* retune to apply new correction value */
 		r |= rtlsdr_set_center_freq(dev, dev->freq);
 
+	return r;
+}
+
+int rtlsdr_set_freq_correction(rtlsdr_dev_t *dev, int ppm)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_freq_correction(dev, ppm);
+	rtlsdr_ctrl_unlock(dev);
 	return r;
 }
 
@@ -1390,7 +1491,7 @@ int rtlsdr_get_tuner_gains(rtlsdr_dev_t *dev, int *gains)
 	}
 }
 
-int rtlsdr_set_tuner_bandwidth(rtlsdr_dev_t *dev, uint32_t bw)
+static int _rtlsdr_set_tuner_bandwidth(rtlsdr_dev_t *dev, uint32_t bw)
 {
 	int r = 0;
 
@@ -1410,7 +1511,16 @@ int rtlsdr_set_tuner_bandwidth(rtlsdr_dev_t *dev, uint32_t bw)
 	return r;
 }
 
-int rtlsdr_set_tuner_gain(rtlsdr_dev_t *dev, int gain)
+int rtlsdr_set_tuner_bandwidth(rtlsdr_dev_t *dev, uint32_t bw)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_tuner_bandwidth(dev, bw);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
+}
+
+static int _rtlsdr_set_tuner_gain(rtlsdr_dev_t *dev, int gain)
 {
 	int r = 0;
 
@@ -1439,6 +1549,15 @@ int rtlsdr_set_tuner_gain(rtlsdr_dev_t *dev, int gain)
 	return r;
 }
 
+int rtlsdr_set_tuner_gain(rtlsdr_dev_t *dev, int gain)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_tuner_gain(dev, gain);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
+}
+
 int rtlsdr_get_tuner_gain(rtlsdr_dev_t *dev)
 {
 	if (!dev)
@@ -1447,7 +1566,7 @@ int rtlsdr_get_tuner_gain(rtlsdr_dev_t *dev)
 	return dev->gain;
 }
 
-int rtlsdr_set_tuner_if_gain(rtlsdr_dev_t *dev, int stage, int gain)
+static int _rtlsdr_set_tuner_if_gain(rtlsdr_dev_t *dev, int stage, int gain)
 {
 	int r = 0;
 
@@ -1463,7 +1582,16 @@ int rtlsdr_set_tuner_if_gain(rtlsdr_dev_t *dev, int stage, int gain)
 	return r;
 }
 
-int rtlsdr_set_tuner_gain_mode(rtlsdr_dev_t *dev, int mode)
+int rtlsdr_set_tuner_if_gain(rtlsdr_dev_t *dev, int stage, int gain)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_tuner_if_gain(dev, stage, gain);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
+}
+
+static int _rtlsdr_set_tuner_gain_mode(rtlsdr_dev_t *dev, int mode)
 {
 	int r = 0;
 
@@ -1487,7 +1615,16 @@ int rtlsdr_set_tuner_gain_mode(rtlsdr_dev_t *dev, int mode)
 	return r;
 }
 
-int rtlsdr_set_sample_rate(rtlsdr_dev_t *dev, uint32_t samp_rate)
+int rtlsdr_set_tuner_gain_mode(rtlsdr_dev_t *dev, int mode)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_tuner_gain_mode(dev, mode);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
+}
+
+static int _rtlsdr_set_sample_rate(rtlsdr_dev_t *dev, uint32_t samp_rate)
 {
 	int r = 0;
 	uint16_t tmp;
@@ -1541,6 +1678,15 @@ int rtlsdr_set_sample_rate(rtlsdr_dev_t *dev, uint32_t samp_rate)
 	return r;
 }
 
+int rtlsdr_set_sample_rate(rtlsdr_dev_t *dev, uint32_t samp_rate)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_sample_rate(dev, samp_rate);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
+}
+
 uint32_t rtlsdr_get_sample_rate(rtlsdr_dev_t *dev)
 {
 	if (!dev)
@@ -1560,11 +1706,16 @@ int rtlsdr_set_testmode(rtlsdr_dev_t *dev, int on)
 
 int rtlsdr_set_agc_mode(rtlsdr_dev_t *dev, int on)
 {
+	int r;
+
 	if (!dev)
 		return -1;
-	rtlsdr_set_i2c_repeater(dev, 0);
 
-	return rtlsdr_demod_write_reg(dev, 0, 0x19, on ? 0x25 : 0x05, 1);
+	rtlsdr_ctrl_lock(dev);
+	rtlsdr_set_i2c_repeater(dev, 0);
+	r = rtlsdr_demod_write_reg(dev, 0, 0x19, on ? 0x25 : 0x05, 1);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
 }
 
 int rtlsdr_get_dagc_gain(rtlsdr_dev_t *dev)
@@ -1575,7 +1726,7 @@ int rtlsdr_get_dagc_gain(rtlsdr_dev_t *dev)
 	return (int)(rtlsdr_demod_read_reg(dev, 3, 0x05, 1) & 0xff);
 }
 
-int rtlsdr_get_signal_strength(rtlsdr_dev_t *dev, int *rf_level, int *if_level)
+static int _rtlsdr_get_signal_strength(rtlsdr_dev_t *dev, int *rf_level, int *if_level)
 {
 	uint16_t raw;
 
@@ -1609,7 +1760,16 @@ int rtlsdr_get_signal_strength(rtlsdr_dev_t *dev, int *rf_level, int *if_level)
 	return 0;
 }
 
-int rtlsdr_set_direct_sampling(rtlsdr_dev_t *dev, int on)
+int rtlsdr_get_signal_strength(rtlsdr_dev_t *dev, int *rf_level, int *if_level)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_get_signal_strength(dev, rf_level, if_level);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
+}
+
+static int _rtlsdr_set_direct_sampling(rtlsdr_dev_t *dev, int on)
 {
 	int r = 0;
 	uint32_t bw;
@@ -1709,6 +1869,15 @@ int rtlsdr_set_direct_sampling(rtlsdr_dev_t *dev, int on)
 	return r;
 }
 
+int rtlsdr_set_direct_sampling(rtlsdr_dev_t *dev, int on)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_direct_sampling(dev, on);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
+}
+
 int rtlsdr_get_direct_sampling(rtlsdr_dev_t *dev)
 {
 	if (!dev)
@@ -1717,7 +1886,7 @@ int rtlsdr_get_direct_sampling(rtlsdr_dev_t *dev)
 	return dev->direct_sampling;
 }
 
-int rtlsdr_set_offset_tuning(rtlsdr_dev_t *dev, int on)
+static int _rtlsdr_set_offset_tuning(rtlsdr_dev_t *dev, int on)
 {
 	int r = 0;
 
@@ -1746,6 +1915,15 @@ int rtlsdr_set_offset_tuning(rtlsdr_dev_t *dev, int on)
 	return r;
 }
 
+int rtlsdr_set_offset_tuning(rtlsdr_dev_t *dev, int on)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_offset_tuning(dev, on);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
+}
+
 int rtlsdr_get_offset_tuning(rtlsdr_dev_t *dev)
 {
 	if (!dev)
@@ -1754,7 +1932,7 @@ int rtlsdr_get_offset_tuning(rtlsdr_dev_t *dev)
 	return (dev->offs_freq) ? 1 : 0;
 }
 
-int rtlsdr_set_dithering(rtlsdr_dev_t *dev, int dither)
+static int _rtlsdr_set_dithering(rtlsdr_dev_t *dev, int dither)
 {
 	int r = -1;
 
@@ -1770,6 +1948,15 @@ int rtlsdr_set_dithering(rtlsdr_dev_t *dev, int dither)
 	}
 
 	return -2;
+}
+
+int rtlsdr_set_dithering(rtlsdr_dev_t *dev, int dither)
+{
+	int r;
+	rtlsdr_ctrl_lock(dev);
+	r = _rtlsdr_set_dithering(dev, dither);
+	rtlsdr_ctrl_unlock(dev);
+	return r;
 }
 
 rtlsdr_dongle_t *find_known_device(uint16_t vid, uint16_t pid)
@@ -2010,6 +2197,7 @@ int rtlsdr_open(rtlsdr_dev_t **out_dev, uint32_t index)
 		return -ENOMEM;
 
 	memset(dev, 0, sizeof(rtlsdr_dev_t));
+	rtlsdr_ctrl_lock_init(dev);
 	memcpy(dev->fir, fir_default, sizeof(fir_default));
 
 #ifdef _WIN32
@@ -2259,6 +2447,7 @@ err:
 		if (dev->ctx)
 			libusb_exit(dev->ctx);
 
+		rtlsdr_ctrl_lock_destroy(dev);
 		free(dev);
 	}
 
@@ -2295,6 +2484,7 @@ int rtlsdr_close(rtlsdr_dev_t *dev)
 		wine_usbfs_close(dev->wine_fd);
 		dev->wine_fd = -1;
 		dev->use_wine_usbfs = 0;
+		rtlsdr_ctrl_lock_destroy(dev);
 		free(dev);
 		return 0;
 	}
@@ -2317,6 +2507,7 @@ int rtlsdr_close(rtlsdr_dev_t *dev)
 
 	libusb_exit(dev->ctx);
 
+	rtlsdr_ctrl_lock_destroy(dev);
 	free(dev);
 
 	return 0;
@@ -2757,11 +2948,13 @@ int rtlsdr_set_bias_tee_gpio(rtlsdr_dev_t *dev, int gpio, int on)
 	if (gpio < 0 || gpio > 7)
 		return -EINVAL;
 
+	rtlsdr_ctrl_lock(dev);
 	r = rtlsdr_set_gpio_output(dev, (uint8_t)gpio);
-	if (r < 0)
-		return r;
+	if (r >= 0)
+		r = rtlsdr_set_gpio_bit(dev, (uint8_t)gpio, on);
+	rtlsdr_ctrl_unlock(dev);
 
-	return rtlsdr_set_gpio_bit(dev, (uint8_t)gpio, on);
+	return r;
 }
 
 int rtlsdr_set_bias_tee(rtlsdr_dev_t *dev, int on)
