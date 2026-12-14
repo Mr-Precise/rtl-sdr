@@ -1334,6 +1334,8 @@ static int _rtlsdr_set_center_freq(rtlsdr_dev_t *dev, uint32_t freq)
 		r = 0;
 		tuner_lo = 0;
 	} else if (dev->tuner->set_freq) {
+		if (freq < dev->offs_freq)
+			return -EINVAL;
 		rtlsdr_set_i2c_repeater(dev, 1);
 		r = dev->tuner->set_freq(dev, freq - dev->offs_freq, &tuner_lo);
 		rtlsdr_set_i2c_repeater(dev, 0);
@@ -1867,7 +1869,8 @@ static int _rtlsdr_set_direct_sampling(rtlsdr_dev_t *dev, int on)
 	}
 
 	/* retune now that we have changed the config */
-	r |= rtlsdr_set_center_freq(dev, dev->freq);
+	if (dev->freq || dev->direct_sampling)
+		r |= rtlsdr_set_center_freq(dev, dev->freq);
 
 	return r;
 }
@@ -1914,7 +1917,8 @@ static int _rtlsdr_set_offset_tuning(rtlsdr_dev_t *dev, int on)
 		rtlsdr_set_i2c_repeater(dev, 0);
 	}
 
-	r |= rtlsdr_set_center_freq(dev, dev->freq);
+	if (dev->freq)
+		r |= rtlsdr_set_center_freq(dev, dev->freq);
 	return r;
 }
 
