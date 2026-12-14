@@ -670,7 +670,8 @@ int wine_usbfs_cancel_async(int fd)
 
 int wine_usbfs_read_async(int fd, rtlsdr_read_async_cb_t cb, void *ctx,
                           uint32_t buf_num, uint32_t buf_len,
-                          int *async_status, int *async_cancel)
+                          int *async_status, int *async_cancel,
+                          int *dev_lost)
 {
 	unsigned char **buffers;
 	struct usbdevfs_urb *urbs;
@@ -754,6 +755,8 @@ int wine_usbfs_read_async(int fd, rtlsdr_read_async_cb_t cb, void *ctx,
 	}
 
 	if (submitted_count == 0) {
+		if (dev_lost && (r == -19 || r == -108 || r == -5 || r == -71))
+			*dev_lost = 1;
 		*async_status = 0;
 		if (stream && stream->fd == fd) {
 			stream->active = 0;
@@ -774,7 +777,11 @@ int wine_usbfs_read_async(int fd, rtlsdr_read_async_cb_t cb, void *ctx,
 		if (r < 0) {
 			if (*async_status != 2 || *async_cancel)
 				break;
-			continue;
+			if (r == -4 /* -EINTR */)
+				continue;
+			if (dev_lost)
+				*dev_lost = 1;
+			break;
 		}
 
 		if (reaped) {
@@ -784,6 +791,8 @@ int wine_usbfs_read_async(int fd, rtlsdr_read_async_cb_t cb, void *ctx,
 				if (cb)
 					cb((unsigned char *)reaped->buffer, reaped->actual_length, ctx);
 			} else if (reaped->status < 0) {
+				if (*async_status == 2 && !*async_cancel && dev_lost)
+					*dev_lost = 1;
 				break;
 			}
 
@@ -793,6 +802,8 @@ int wine_usbfs_read_async(int fd, rtlsdr_read_async_cb_t cb, void *ctx,
 				r = linux_syscall(LINUX_NR_IOCTL, fd, (intptr_t)USBDEVFS_SUBMITURB, (intptr_t)reaped);
 				if (r < 0) {
 					fprintf(stderr, "wine_usbfs: failed to resubmit URB (error %d)\n", r);
+					if (*async_status == 2 && !*async_cancel && dev_lost)
+						*dev_lost = 1;
 					break;
 				}
 				in_flight++;

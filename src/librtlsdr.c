@@ -2725,7 +2725,8 @@ int rtlsdr_read_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx,
 #ifdef _WIN32
 	if (dev->use_wine_usbfs)
 		return wine_usbfs_read_async(dev->wine_fd, cb, ctx, buf_num, buf_len,
-		                            (int *)&dev->async_status, &dev->async_cancel);
+		                            (int *)&dev->async_status, &dev->async_cancel,
+		                            &dev->dev_lost);
 #endif
 
 	if (RTLSDR_INACTIVE != dev->async_status)

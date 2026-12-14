@@ -63,7 +63,8 @@ int wine_usbfs_bulk_transfer(int fd, unsigned char endpoint,
 
 int wine_usbfs_read_async(int fd, rtlsdr_read_async_cb_t cb, void *ctx,
                           uint32_t buf_num, uint32_t buf_len,
-                          int *async_status, int *async_cancel);
+                          int *async_status, int *async_cancel,
+                          int *dev_lost);
 
 int wine_usbfs_cancel_async(int fd);
 
