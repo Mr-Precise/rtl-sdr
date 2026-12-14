@@ -2217,13 +2217,6 @@ int rtlsdr_open(rtlsdr_dev_t **out_dev, uint32_t index)
 
 	libusb_init(&dev->ctx);
 
-	//TODO
-	dev->biast_gpio_pin_no = 0;
-	dev->gpio_state_known = 0;
-	dev->gpio_state = 0;
-	dev->i2c_repeater_active = -1;
-	dev->dev_lost = 1;
-
 	cnt = libusb_get_device_list(dev->ctx, &list);
 	if (cnt < 0) {
 		r = -1;
