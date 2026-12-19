@@ -97,9 +97,12 @@ make install DESTDIR=build_folder_name
 # Supported Software List
 - [Gqrx](https://github.com/gqrx-sdr/gqrx)
 - [SDR++](https://github.com/AlexandreRouma/SDRPlusPlus)
+- [SDRangel](https://github.com/f4exb/sdrangel)
+- [SatDump](https://github.com/SatDump/SatDump)
 - [GNU Radio](https://github.com/gnuradio/gnuradio)
-- [OpenWebRX](https://github.com/jketterl/openwebrx)
-- SDRSharp
+- [OpenWebRX](https://github.com/jketterl/openwebrx) / [OpenWebRX+](https://github.com/luarvique/openwebrx)
+- [rtl_433](https://github.com/merbanan/rtl_433)
+- [SDRSharp](https://airspy.com/download/)
 - [CubicSDR](https://github.com/cjcliffe/CubicSDR)
 - [HDSDR](https://hdsdr.de/) and other [Winrad](https://www.i2phd.org/winrad/) compatible programs using [ExtIO_RTL](https://github.com/Mr-Precise/ExtIO_RTL)
 - [etc](https://www.rtl-sdr.com/big-list-rtl-sdr-supported-software/)  
@@ -108,9 +111,10 @@ make install DESTDIR=build_folder_name
 
 Running Windows SDR software (SDR#, HDSDR with [ExtIO_RTL](https://github.com/Mr-Precise/ExtIO_RTL), SharpSDR, etc.) under Wine has historically failed because Wine does not implement raw WinUSB access.
 
-This library features a built-in direct usbfs kernel bridge (`rtl_wine_usbfs`):
-- **Zero-configuration & driverless:** Windows PE binaries / DLLs (both 32-bit and 64-bit) automatically detect Wine at runtime and communicate directly with the host Linux kernel via `/dev/bus/usb`.
-- **No TCP Franken-bridge:** Works out of the box without resorting to localhost `rtl_tcp` network tunnels, virtual USB-over-IP, or special Wine patches.
+This library includes a direct usbfs bridge (`rtl_wine_usbfs`):
+- **Drop-in replacement:** Replace `rtlsdr.dll` (or `librtlsdr.dll`) in the application folder and it will use the dongle directly under Wine (requires normal Linux USB permissions via `rtl-sdr.rules` and no `dvb_usb_rtl28xxu` lock).
+- **Direct kernel access:** Both 32-bit and 64-bit Windows builds detect Wine at runtime and talk directly to `/dev/bus/usb` without extra Windows drivers.
+- **No TCP Franken-bridge:** Works without `rtl_tcp` tunnels on localhost, USB-over-IP, or patched Wine builds.
 
 ## Setup for SDR only use - without DVB compatibility:
 
