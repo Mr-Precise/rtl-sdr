@@ -172,7 +172,7 @@ static int ppm_gettime(struct time_generic *tg)
 	int rv = ENOSYS;
 	struct timespec ts;
 
-#ifdef __unix__
+#if defined(__unix__) || defined(__HAIKU__)
 	rv = clock_gettime(CLOCK_MONOTONIC, &ts);
 	tg->tv_sec = ts.tv_sec;
 	tg->tv_nsec = ts.tv_nsec;

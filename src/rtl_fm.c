@@ -986,7 +986,7 @@ static void *demod_thread_fn(void *arg)
 static int get_nanotime(struct timespec *ts)
 {
 	int rv = ENOSYS;
-#ifdef __unix__
+#if defined(__unix__) || defined(__HAIKU__)
 	rv = clock_gettime(CLOCK_MONOTONIC, ts);
 #elif __APPLE__
 	struct timeval tv;
