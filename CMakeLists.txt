@@ -225,6 +225,9 @@ endforeach(inc)
 foreach(lib ${LIBUSB_LIBRARY_DIRS})
     list(APPEND RTLSDR_PC_LIBS "-L${lib}")
 endforeach(lib)
+if(NOT WIN32 AND CMAKE_THREAD_LIBS_INIT)
+    list(APPEND RTLSDR_PC_LIBS "${CMAKE_THREAD_LIBS_INIT}")
+endif()
 
 # use space-separation format for the pc file
 string(REPLACE ";" " " RTLSDR_PC_CFLAGS "${RTLSDR_PC_CFLAGS}")
