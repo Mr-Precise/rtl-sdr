@@ -54,6 +54,7 @@ typedef int socklen_t;
 #define SOCKADDR struct sockaddr
 #define SOCKET int
 #define SOCKET_ERROR -1
+#define INVALID_SOCKET -1
 #endif
 
 #define DEFAULT_PORT_STR "1234"
@@ -645,10 +646,11 @@ int main(int argc, char **argv)
 			r = select(listensocket+1, &readfds, NULL, NULL, &tv);
 			if(do_exit) {
 				goto out;
-			} else if(r) {
+			} else if(r > 0) {
 				rlen = sizeof(remote);
 				s = accept(listensocket,(struct sockaddr *)&remote, &rlen);
-				break;
+				if (s != INVALID_SOCKET)
+					break;
 			}
 		}
 
