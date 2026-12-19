@@ -52,6 +52,12 @@
 #include "tuner_r82xx.h"
 #include "rtlsdr_version.h"
 
+#ifdef __HAIKU__
+#define RTLSDR_NEG_ERR(e) (e)
+#else
+#define RTLSDR_NEG_ERR(e) (-(e))
+#endif
+
 #ifdef _WIN32
 #include <windows.h>
 #include "rtl_wine_usbfs.h"
@@ -257,13 +263,13 @@ int e4000_set_gain(void *dev, int gain) {
 #if 0
 	int enhgain = (gain - 420);
 #endif
-	if(e4k_set_lna_gain(&devt->e4k_s, min(300, gain - mixgain * 10)) == -EINVAL)
+	if(e4k_set_lna_gain(&devt->e4k_s, min(300, gain - mixgain * 10)) == RTLSDR_NEG_ERR(EINVAL))
 		return -1;
-	if(e4k_mixer_gain_set(&devt->e4k_s, mixgain) == -EINVAL)
+	if(e4k_mixer_gain_set(&devt->e4k_s, mixgain) == RTLSDR_NEG_ERR(EINVAL))
 		return -1;
 #if 0 /* enhanced mixer gain seems to have no effect */
 	if(enhgain >= 0)
-		if(e4k_set_enh_gain(&devt->e4k_s, enhgain) == -EINVAL)
+		if(e4k_set_enh_gain(&devt->e4k_s, enhgain) == RTLSDR_NEG_ERR(EINVAL))
 			return -1;
 #endif
 	return 0;
@@ -815,7 +821,7 @@ int rtlsdr_set_gpio_input(rtlsdr_dev_t *dev, uint8_t gpio)
 	if (!dev)
 		return -1;
 	if (gpio > 7)
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	mask = (uint8_t)(1 << gpio);
 
@@ -845,7 +851,7 @@ int rtlsdr_get_gpio_bit(rtlsdr_dev_t *dev, uint8_t gpio, int *val)
 	if (!dev || !val)
 		return -1;
 	if (gpio > 7)
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	r = rtlsdr_read_reg(dev, SYSB, GPI, 1);
 	*val = (r & (1 << gpio)) ? 1 : 0;
@@ -861,7 +867,7 @@ int rtlsdr_set_gpio_bit(rtlsdr_dev_t *dev, uint8_t gpio, int val)
 	if (!dev)
 		return -1;
 	if (gpio > 7)
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	mask = (uint8_t)(1 << gpio);
 	r = rtlsdr_read_reg(dev, SYSB, GPO, 1);
@@ -878,7 +884,7 @@ int rtlsdr_set_gpio_output(rtlsdr_dev_t *dev, uint8_t gpio)
 	if (!dev)
 		return -1;
 	if (gpio > 7)
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	mask = (uint8_t)(1 << gpio);
 
@@ -1335,7 +1341,7 @@ static int _rtlsdr_set_center_freq(rtlsdr_dev_t *dev, uint32_t freq)
 		tuner_lo = 0;
 	} else if (dev->tuner->set_freq) {
 		if (freq < dev->offs_freq)
-			return -EINVAL;
+			return RTLSDR_NEG_ERR(EINVAL);
 		rtlsdr_set_i2c_repeater(dev, 1);
 		r = dev->tuner->set_freq(dev, freq - dev->offs_freq, &tuner_lo);
 		rtlsdr_set_i2c_repeater(dev, 0);
@@ -1644,7 +1650,7 @@ static int _rtlsdr_set_sample_rate(rtlsdr_dev_t *dev, uint32_t samp_rate)
 	if ((samp_rate <= 225000) || (samp_rate > 3200000) ||
 	   ((samp_rate > 300000) && (samp_rate <= 900000))) {
 		fprintf(stderr, "Invalid sample rate: %u Hz\n", samp_rate);
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 	}
 
 	rsamp_ratio = (dev->rtl_xtal * TWO_POW(22)) / samp_rate;
@@ -1785,7 +1791,7 @@ static int _rtlsdr_set_direct_sampling(rtlsdr_dev_t *dev, int on)
 	if (on < 0 || on > 2) {
 		if (on == 3)
 			return 0;
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 	}
 
 	if (on == dev->direct_sampling)
@@ -2201,7 +2207,7 @@ int rtlsdr_open(rtlsdr_dev_t **out_dev, uint32_t index)
 
 	dev = malloc(sizeof(rtlsdr_dev_t));
 	if (NULL == dev)
-		return -ENOMEM;
+		return RTLSDR_NEG_ERR(ENOMEM);
 
 	memset(dev, 0, sizeof(rtlsdr_dev_t));
 	rtlsdr_ctrl_lock_init(dev);
@@ -2594,13 +2600,13 @@ static int _rtlsdr_alloc_async_buffers(rtlsdr_dev_t *dev)
 		dev->xfer = malloc(dev->xfer_buf_num *
 				   sizeof(struct libusb_transfer *));
 		if (!dev->xfer)
-			return -ENOMEM;
+			return RTLSDR_NEG_ERR(ENOMEM);
 
 		for(i = 0; i < dev->xfer_buf_num; ++i) {
 			dev->xfer[i] = libusb_alloc_transfer(0);
 			if (!dev->xfer[i]) {
 				_rtlsdr_free_async_buffers(dev);
-				return -ENOMEM;
+				return RTLSDR_NEG_ERR(ENOMEM);
 			}
 		}
 	}
@@ -2610,7 +2616,7 @@ static int _rtlsdr_alloc_async_buffers(rtlsdr_dev_t *dev)
 
 	dev->xfer_buf = malloc(dev->xfer_buf_num * sizeof(unsigned char *));
 	if (!dev->xfer_buf)
-		return -ENOMEM;
+		return RTLSDR_NEG_ERR(ENOMEM);
 	memset(dev->xfer_buf, 0, dev->xfer_buf_num * sizeof(unsigned char *));
 #if defined(ENABLE_ZEROCOPY) && defined (__linux__) && LIBUSB_API_VERSION >= 0x01000105
 	fprintf(stderr, "Allocating %d zero-copy buffers\n", dev->xfer_buf_num);
@@ -2659,7 +2665,7 @@ static int _rtlsdr_alloc_async_buffers(rtlsdr_dev_t *dev)
 
 			if (!dev->xfer_buf[i]) {
 				_rtlsdr_free_async_buffers(dev);
-				return -ENOMEM;
+				return RTLSDR_NEG_ERR(ENOMEM);
 			}
 		}
 	}
@@ -2947,7 +2953,7 @@ int rtlsdr_set_bias_tee_gpio(rtlsdr_dev_t *dev, int gpio, int on)
 	if (!dev)
 		return -1;
 	if (gpio < 0 || gpio > 7)
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	rtlsdr_ctrl_lock(dev);
 	r = rtlsdr_set_gpio_output(dev, (uint8_t)gpio);

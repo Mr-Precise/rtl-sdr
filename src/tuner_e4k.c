@@ -31,6 +31,12 @@
 #include <tuner_e4k.h>
 #include <rtlsdr_i2c.h>
 
+#ifdef __HAIKU__
+#define RTLSDR_NEG_ERR(e) (e)
+#else
+#define RTLSDR_NEG_ERR(e) (-(e))
+#endif
+
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 
 /* If this is defined, the limits are somewhat relaxed compared to what the
@@ -203,7 +209,7 @@ static int choose_rf_filter(enum e4k_band band, uint32_t freq)
 						 freq);
 			break;
 		default:
-			rc = -EINVAL;
+			rc = RTLSDR_NEG_ERR(EINVAL);
 			break;
 	}
 
@@ -277,7 +283,7 @@ static const struct reg_field if_filter_fields[] = {
 static int find_if_bw(enum e4k_if_filter filter, uint32_t bw)
 {
 	if (filter >= ARRAY_SIZE(if_filter_bw))
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	return closest_arr_idx(if_filter_bw[filter],
 			       if_filter_bw_len[filter], bw);
@@ -296,7 +302,7 @@ int e4k_if_filter_bw_set(struct e4k_state *e4k, enum e4k_if_filter filter,
 	const struct reg_field *field;
 
 	if (filter >= ARRAY_SIZE(if_filter_bw))
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	bw_idx = find_if_bw(filter, bandwidth);
 
@@ -323,7 +329,7 @@ int e4k_if_filter_bw_get(struct e4k_state *e4k, enum e4k_if_filter filter)
 	const struct reg_field *field;
 
 	if (filter >= ARRAY_SIZE(if_filter_bw))
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	field = &if_filter_fields[filter];
 
@@ -444,7 +450,7 @@ static uint32_t compute_flo(uint32_t f_osc, uint8_t z, uint16_t x, uint8_t r)
 {
 	uint64_t fvco = compute_fvco(f_osc, z, x);
 	if (fvco == 0)
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	return fvco / r;
 }
@@ -586,7 +592,7 @@ int e4k_tune_freq(struct e4k_state *e4k, uint32_t freq, uint32_t *lo_freq)
 	/* determine PLL parameters */
 	rc = e4k_compute_pll_params(&p, e4k->vco.fosc, freq);
 	if (!rc)
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	/* actually tune to those parameters */
 	rc = e4k_tune_params(e4k, &p);
@@ -682,7 +688,7 @@ int e4k_set_lna_gain(struct e4k_state *e4k, int32_t gain)
 			return gain;
 		}
 	}
-	return -EINVAL;
+	return RTLSDR_NEG_ERR(EINVAL);
 }
 
 int e4k_set_enh_gain(struct e4k_state *e4k, int32_t gain)
@@ -700,7 +706,7 @@ int e4k_set_enh_gain(struct e4k_state *e4k, int32_t gain)
 	if(0 == gain)
 		return 0;
 	else
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 }
 
 int e4k_enable_manual_gain(struct e4k_state *e4k, uint8_t manual)
@@ -729,7 +735,7 @@ static int find_stage_gain(uint8_t stage, int8_t val)
 	int i;
 
 	if (stage >= ARRAY_SIZE(if_stage_gain))
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	arr = if_stage_gain[stage];
 
@@ -737,7 +743,7 @@ static int find_stage_gain(uint8_t stage, int8_t val)
 		if (arr[i] == val)
 			return i;
 	}
-	return -EINVAL;
+	return RTLSDR_NEG_ERR(EINVAL);
 }
 
 /*! \brief Set the gain of one of the IF gain stages
@@ -775,7 +781,7 @@ int e4k_mixer_gain_set(struct e4k_state *e4k, int8_t value)
 		bit = 1;
 		break;
 	default:
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 	}
 
 	return e4k_reg_set_mask(e4k, E4K_REG_GAIN2, 1, bit);
@@ -784,9 +790,9 @@ int e4k_mixer_gain_set(struct e4k_state *e4k, int8_t value)
 int e4k_commonmode_set(struct e4k_state *e4k, int8_t value)
 {
 	if(value < 0)
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 	else if(value > 7)
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	return e4k_reg_set_mask(e4k, E4K_REG_DC7, 7, value);
 }
@@ -799,13 +805,13 @@ int e4k_manual_dc_offset(struct e4k_state *e4k, int8_t iofs, int8_t irange, int8
 	int res;
 
 	if((iofs < 0x00) || (iofs > 0x3f))
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 	if((irange < 0x00) || (irange > 0x03))
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 	if((qofs < 0x00) || (qofs > 0x3f))
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 	if((qrange < 0x00) || (qrange > 0x03))
-		return -EINVAL;
+		return RTLSDR_NEG_ERR(EINVAL);
 
 	res = e4k_reg_set_mask(e4k, E4K_REG_DC2, 0x3f, iofs);
 	if(res < 0)
