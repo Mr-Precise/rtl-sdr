@@ -14,7 +14,7 @@ History:
 2021: Fully migrated to the CMake build system.  
 2022-2023: More fixes, add's, and improvements.  
 2023-2026: Driver optimizations, direct sampling improvements, expanded tuner/hardware support, and Modern CMake integration.  
-2026: Fixed-IF LO stabilization, adaptive no-hwmod HF/MF filtering & calibrated gain staging down to ~2 MHz, I2C caching & batch writes, hardware RSSI & drop APIs, transparent direct usbfs kernel bridge for Wine (32/64-bit), and other improvements.
+2026: Fixed-IF LO stabilization, adaptive no-hwmod HF/MF filtering & calibrated gain staging down to ~2 MHz, I2C caching & batch writes, hardware RSSI & overflow/drop counter APIs, transparent direct usbfs kernel bridge for Wine (32/64-bit), thread-safe runtime control locking, and other improvements.
 
 ## Dependencies
 ### Linux
@@ -87,7 +87,7 @@ or if you manually build the package from the directory:
 make install DESTDIR=build_folder_name
 ```
 # Download Release binary builds
-[Latest releases](https://github.com/Mr-Precise/rtl-sdr/releases/latest) builds - for Linux (amd64, i386, amrhf, arm64), macOS intel, Windows: (x86 32/64 + ARM64 MSVC and MinGW cross-builds), Android.
+[Latest releases](https://github.com/Mr-Precise/rtl-sdr/releases/latest) builds - for Linux (amd64, i386, armhf, arm64), macOS intel, Windows: (x86 32/64 + ARM64 MSVC and MinGW cross-builds), Android.
 
 # Download Development binary builds
 
